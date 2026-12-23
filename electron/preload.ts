@@ -16,6 +16,27 @@ const api: BenchPilotApi = {
   system: {
     getDbPath: () => ipcRenderer.invoke('system:getDbPath'),
     copyText: (text: string) => ipcRenderer.invoke('system:copyText', text),
+    getUsageDoc: () => ipcRenderer.invoke('system:getUsageDoc'),
+    getAppVersion: () => ipcRenderer.invoke('system:getAppVersion'),
+    openExternal: (url: string) => ipcRenderer.invoke('system:openExternal', url),
+  },
+  events: {
+    onFullscreenChange: (callback: (isFullscreen: boolean) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, isFullscreen: boolean) =>
+        callback(isFullscreen);
+      ipcRenderer.on('app:fullscreen-changed', listener);
+      return () => ipcRenderer.removeListener('app:fullscreen-changed', listener);
+    },
+    onOpenUsage: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('app:open-usage', listener);
+      return () => ipcRenderer.removeListener('app:open-usage', listener);
+    },
+    onOpenAbout: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('app:open-about', listener);
+      return () => ipcRenderer.removeListener('app:open-about', listener);
+    },
   },
   projects: {
     list: (search?: string) => ipcRenderer.invoke('projects:list', search),

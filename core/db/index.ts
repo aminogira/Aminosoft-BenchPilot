@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { ensureDbDirectory, resolveDbPath } from './paths';
 import { initializeSchema } from './schema';
-import { seedInitialData } from './seed';
+import { sanitizeLegacySeedData, seedInitialData } from './seed';
 
 let dbInstance: Database.Database | null = null;
 let activeDbPath: string | null = null;
@@ -24,6 +24,7 @@ export function initDatabase(options: InitDatabaseOptions = {}): Database.Databa
 
   if (!options.skipSeed) {
     seedInitialData(db);
+    sanitizeLegacySeedData(db);
   }
 
   dbInstance = db;

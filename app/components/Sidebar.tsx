@@ -48,8 +48,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               BP
             </div>
             <div>
-              <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white leading-tight">
-                BenchPilot
+              <h1 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white leading-tight">
+                Aminosoft BenchPilot
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">Local SQLite Workspace</p>
             </div>

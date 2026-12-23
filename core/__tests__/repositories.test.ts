@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { initializeSchema } from '../db/schema';
-import { seedInitialData } from '../db/seed';
+import { sanitizeLegacySeedData, seedInitialData } from '../db/seed';
 import {
   createProject,
   deleteProject,
@@ -30,49 +30,66 @@ describe('BenchPilot SQLite repositories', () => {
     db.close();
   });
 
-  it('seeds Artha sample project and account presets on first run', () => {
+  it('seeds generic sample project and account presets on first run', () => {
     seedInitialData(db);
     // Calling seed a second time should be a no-op
     seedInitialData(db);
 
     const projects = listProjects(db);
     expect(projects).toHaveLength(1);
-    expect(projects[0].name).toBe('Artha');
+    expect(projects[0].name).toBe('Sample Project');
     expect(projects[0].tool_count).toBe(5);
 
     const matrix = listToolMatrixByProject(db, projects[0].id);
     expect(matrix.map((m) => [m.role_label, m.tool_name, m.account_label])).toEqual([
-      ['Design', 'Gemini', 'aminogira'],
-      ['Marketing Photo', 'Gemini', 'kanishka'],
-      ['Marketing Video', 'Flow', 'aminosoft'],
-      ['Development', 'Antigravity', 'aminogira'],
-      ['Code Review', 'GitHub Copilot', 'bandara'],
+      ['Design', 'Gemini', 'Personal'],
+      ['Marketing Photo', 'Gemini', 'Office'],
+      ['Marketing Video', 'Flow', 'Team'],
+      ['Development', 'Antigravity', 'Personal'],
+      ['Code Review', 'GitHub Copilot', 'Client'],
     ]);
 
     const presets = listAccountPresets(db);
     expect(presets.map((p) => p.label)).toEqual([
-      'aminogira',
-      'aminosoft',
-      'bandara',
-      'kanishka',
+      'Client',
+      'Office',
+      'Personal',
+      'Sample',
+      'Team',
     ]);
+  });
+
+  it('sanitizes stale legacy presets on existing databases', () => {
+    createAccountPreset(db, { label: 'aminogira' });
+    createAccountPreset(db, { label: 'bandara' });
+    createAccountPreset(db, { label: 'kanishka' });
+    createAccountPreset(db, { label: 'aminosoft' });
+
+    sanitizeLegacySeedData(db);
+
+    const labels = listAccountPresets(db).map((p) => p.label);
+    expect(labels).not.toContain('aminogira');
+    expect(labels).not.toContain('bandara');
+    expect(labels).not.toContain('kanishka');
+    expect(labels).not.toContain('aminosoft');
+    expect(labels).toEqual(['Client', 'Office', 'Personal', 'Sample', 'Team']);
   });
 
   it('supports project CRUD, search, and duplicate setup', () => {
     seedInitialData(db);
-    const [artha] = listProjects(db);
+    const [sample] = listProjects(db);
 
-    const duplicated = duplicateProject(db, artha.id);
-    expect(duplicated.name).toBe('Artha (Copy)');
+    const duplicated = duplicateProject(db, sample.id);
+    expect(duplicated.name).toBe('Sample Project (Copy)');
     expect(duplicated.tool_count).toBe(5);
 
     const filtered = listProjects(db, 'Copy');
     expect(filtered).toHaveLength(1);
     expect(filtered[0].id).toBe(duplicated.id);
 
-    const updated = updateProject(db, duplicated.id, { status: 'paused', name: 'Artha v2' });
+    const updated = updateProject(db, duplicated.id, { status: 'paused', name: 'Project v2' });
     expect(updated.status).toBe('paused');
-    expect(updated.name).toBe('Artha v2');
+    expect(updated.name).toBe('Project v2');
 
     deleteProject(db, duplicated.id);
     expect(listProjects(db)).toHaveLength(1);

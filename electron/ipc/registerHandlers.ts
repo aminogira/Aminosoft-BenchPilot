@@ -1,5 +1,6 @@
 import fs from 'fs';
-import { BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
+import path from 'path';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron';
 import { getActiveDbPath, getDatabase } from '../../core/db';
 import {
   createAccountPreset,
@@ -48,6 +49,21 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('system:getDbPath', () => getActiveDbPath());
   ipcMain.handle('system:copyText', (_event, text: string) => {
     clipboard.writeText(String(text ?? ''));
+  });
+  ipcMain.handle('system:getUsageDoc', () => {
+    const usagePath = path.join(__dirname, '../../../docs/USAGE.md');
+    if (fs.existsSync(usagePath)) {
+      return fs.readFileSync(usagePath, 'utf-8');
+    }
+    return '# Usage Guide\n\nUsage documentation file (`docs/USAGE.md`) was not found.';
+  });
+  ipcMain.handle('system:getAppVersion', () => app.getVersion());
+  ipcMain.handle('system:openExternal', async (_event, url: string) => {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error('Only HTTP/HTTPS external URLs are allowed.');
+    }
+    await shell.openExternal(parsed.toString());
   });
 
   // Projects

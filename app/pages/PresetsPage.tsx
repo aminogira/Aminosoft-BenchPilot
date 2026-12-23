@@ -70,7 +70,7 @@ export const PresetsPage: React.FC<PresetsPageProps> = ({
           required
           value={label}
           onChange={(e) => setLabel(e.target.value)}
-          placeholder="Account label * (e.g. aminogira)"
+          placeholder="Account label * (e.g. Personal)"
           className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
         <input

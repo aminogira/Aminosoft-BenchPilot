@@ -124,7 +124,7 @@ export const ToolMatrixModal: React.FC<ToolMatrixModalProps> = ({
               required
               value={accountLabel}
               onChange={(e) => setAccountLabel(e.target.value)}
-              placeholder="e.g. aminogira"
+              placeholder="e.g. Personal"
               className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {presets.length > 0 && (

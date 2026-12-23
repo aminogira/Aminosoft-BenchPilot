@@ -171,6 +171,14 @@ export interface BenchPilotApi {
   system: {
     getDbPath: () => Promise<string>;
     copyText: (text: string) => Promise<void>;
+    getUsageDoc: () => Promise<string>;
+    getAppVersion: () => Promise<string>;
+    openExternal: (url: string) => Promise<void>;
+  };
+  events: {
+    onFullscreenChange: (callback: (isFullscreen: boolean) => void) => () => void;
+    onOpenUsage: (callback: () => void) => () => void;
+    onOpenAbout: (callback: () => void) => () => void;
   };
   projects: {
     list: (search?: string) => Promise<ProjectWithStats[]>;

@@ -7,54 +7,89 @@ interface SeedToolEntry {
   notes: string;
 }
 
-const SAMPLE_ARTHA_TOOLS: SeedToolEntry[] = [
+const SAMPLE_PROJECT_TOOLS: SeedToolEntry[] = [
   {
     role_label: 'Design',
     tool_name: 'Gemini',
-    account_label: 'aminogira',
+    account_label: 'Personal',
     notes: 'UI concepts, layout exploration, and design copy',
   },
   {
     role_label: 'Marketing Photo',
     tool_name: 'Gemini',
-    account_label: 'kanishka',
+    account_label: 'Office',
     notes: 'Social creatives and campaign visual assets',
   },
   {
     role_label: 'Marketing Video',
     tool_name: 'Flow',
-    account_label: 'aminosoft',
+    account_label: 'Team',
     notes: 'Promo reels and product walkthrough clips',
   },
   {
     role_label: 'Development',
     tool_name: 'Antigravity',
-    account_label: 'aminogira',
+    account_label: 'Personal',
     notes: 'Core implementation, refactoring, and tests',
   },
   {
     role_label: 'Code Review',
     tool_name: 'GitHub Copilot',
-    account_label: 'bandara',
+    account_label: 'Client',
     notes: 'PR review and diff sanity checks',
   },
 ];
 
-const SAMPLE_ACCOUNT_PRESETS = [
-  { label: 'aminogira', provider_hint: 'Google / Antigravity', notes: 'Primary design & dev account' },
-  { label: 'kanishka', provider_hint: 'Google', notes: 'Marketing photo & creative assets' },
-  { label: 'aminosoft', provider_hint: 'Flow', notes: 'Company marketing video account' },
-  { label: 'bandara', provider_hint: 'GitHub', notes: 'Code review & repository access' },
+const DEFAULT_ACCOUNT_PRESETS = [
+  { label: 'Personal', provider_hint: 'Personal', notes: 'Personal AI tools and experiments' },
+  { label: 'Office', provider_hint: 'Work', notes: 'Workstation or company-managed account' },
+  { label: 'Sample', provider_hint: 'Demo', notes: 'Placeholder account label for templates' },
+  { label: 'Team', provider_hint: 'Shared', notes: 'Shared team or organization seat' },
+  { label: 'Client', provider_hint: 'External', notes: 'Client-owned workspace or repository' },
 ];
+
+const LEGACY_PRESET_LABELS = ['aminogira', 'bandara', 'kanishka', 'aminosoft'];
+
+/**
+ * Removes stale legacy preset labels from existing local databases and ensures
+ * generic presets exist if those legacy presets were removed or the table is empty.
+ */
+export function sanitizeLegacySeedData(db: Database.Database): void {
+  const placeholders = LEGACY_PRESET_LABELS.map(() => '?').join(', ');
+  const deleteResult = db
+    .prepare(`DELETE FROM account_presets WHERE lower(label) IN (${placeholders})`)
+    .run(...LEGACY_PRESET_LABELS);
+
+  const presetCount = (
+    db.prepare('SELECT COUNT(*) as count FROM account_presets').get() as { count: number }
+  ).count;
+
+  if (deleteResult.changes > 0 || presetCount === 0) {
+    const insertPreset = db.prepare(
+      'INSERT OR IGNORE INTO account_presets (label, provider_hint, notes) VALUES (?, ?, ?)'
+    );
+    for (const preset of DEFAULT_ACCOUNT_PRESETS) {
+      insertPreset.run(preset.label, preset.provider_hint, preset.notes);
+    }
+  }
+}
 
 /**
  * Seeds the database on first run if no projects, presets, todos, or ideas exist.
  */
 export function seedInitialData(db: Database.Database): void {
-  const projectCount = (db.prepare('SELECT COUNT(*) as count FROM projects').get() as { count: number }).count;
-  const presetCount = (db.prepare('SELECT COUNT(*) as count FROM account_presets').get() as { count: number }).count;
-  const todoCount = (db.prepare('SELECT COUNT(*) as count FROM todos').get() as { count: number }).count;
-  const ideaCount = (db.prepare('SELECT COUNT(*) as count FROM project_ideas').get() as { count: number }).count;
+  const projectCount = (
+    db.prepare('SELECT COUNT(*) as count FROM projects').get() as { count: number }
+  ).count;
+  const presetCount = (
+    db.prepare('SELECT COUNT(*) as count FROM account_presets').get() as { count: number }
+  ).count;
+  const todoCount = (
+    db.prepare('SELECT COUNT(*) as count FROM todos').get() as { count: number }
+  ).count;
+  const ideaCount = (
+    db.prepare('SELECT COUNT(*) as count FROM project_ideas').get() as { count: number }
+  ).count;
 
   if (projectCount > 0 || presetCount > 0 || todoCount > 0 || ideaCount > 0) {
     return;
@@ -64,15 +99,15 @@ export function seedInitialData(db: Database.Database): void {
     const insertPreset = db.prepare(
       'INSERT OR IGNORE INTO account_presets (label, provider_hint, notes) VALUES (?, ?, ?)'
     );
-    for (const preset of SAMPLE_ACCOUNT_PRESETS) {
+    for (const preset of DEFAULT_ACCOUNT_PRESETS) {
       insertPreset.run(preset.label, preset.provider_hint, preset.notes);
     }
 
     const projectResult = db
       .prepare('INSERT INTO projects (name, description, status) VALUES (?, ?, ?)')
       .run(
-        'Artha',
-        'Sample workspace project mapping each AI role to the right tool and account.',
+        'Sample Project',
+        'Example workspace project showing how roles, AI tools, and account presets fit together. Edit or delete anytime.',
         'active'
       );
 
@@ -82,7 +117,7 @@ export function seedInitialData(db: Database.Database): void {
       `INSERT INTO tool_matrix (project_id, role_label, tool_name, account_label, notes, sort_order)
        VALUES (?, ?, ?, ?, ?, ?)`
     );
-    SAMPLE_ARTHA_TOOLS.forEach((entry, index) => {
+    SAMPLE_PROJECT_TOOLS.forEach((entry, index) => {
       insertTool.run(
         projectId,
         entry.role_label,
@@ -96,7 +131,7 @@ export function seedInitialData(db: Database.Database): void {
     const insertTodo = db.prepare(
       'INSERT INTO todos (project_id, title, is_done, priority) VALUES (?, ?, ?, ?)'
     );
-    insertTodo.run(projectId, 'Finalize Artha landing page hero copy', 0, 'high');
+    insertTodo.run(projectId, 'Customize tool matrix for your first real project', 0, 'high');
     insertTodo.run(null, 'Review monthly AI account usage across projects', 0, 'medium');
 
     db.prepare('INSERT INTO project_ideas (title, summary, tags_json) VALUES (?, ?, ?)').run(

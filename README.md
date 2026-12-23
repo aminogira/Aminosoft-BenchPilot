@@ -1,4 +1,4 @@
-# BenchPilot
+# Aminosoft BenchPilot
 
 A simple, standalone, open-source desktop workspace for **Linux** and **Windows** to organize projects, AI tool-to-account matrices, to-dos, and next project ideas — with **no login**, **no encryption**, **no external database server**, and a built-in **SQLite** database.
 
@@ -8,27 +8,29 @@ A simple, standalone, open-source desktop workspace for **Linux** and **Windows*
 
 - **Projects**: Create, edit, delete, search, duplicate setup (copies the project and its full AI Tool Matrix), and export/import full JSON backups.
 - **AI Tool Matrix per Project**: Map each role (`role_label`), AI tool (`tool_name`), account (`account_label`), and notes with **one-click copy** (per row or full matrix).
-  - Includes **reusable Account Presets** so you never have to retype account labels.
-  - Seeds a sample project **"Artha"** on first launch when the database is empty:
-    - `Design` → `Gemini` (`aminogira` account)
-    - `Marketing Photo` → `Gemini` (`kanishka` account)
-    - `Marketing Video` → `Flow` (`aminosoft` account)
-    - `Development` → `Antigravity` (`aminogira` account)
-    - `Code Review` → `GitHub Copilot` (`bandara` account)
+  - Includes **reusable Account Presets** (`Personal`, `Office`, `Sample`, `Team`, `Client`, plus custom presets) so you never have to retype account labels.
+  - Seeds a clearly labeled **"Sample Project"** on first launch when the database is empty.
 - **To-Do List**: Global to-dos and per-project to-dos with priority levels (`low`, `medium`, `high`), toggle done, and delete.
 - **Next Project Ideas**: Capture ideas with title, summary, and tags, and click **Promote to Project** to convert an idea directly into an active project.
-- **Clean UI**: Dark and light mode support, left sidebar navigation, card grid, and zero clutter.
+- **Clean UI & In-App Help**: Dark and light mode support, left sidebar navigation, card grid, non-blocking `F11` fullscreen hint, and an in-app Usage Guide ([`docs/USAGE.md`](docs/USAGE.md)).
 
 ---
 
 ## Local SQLite Database Path
 
-BenchPilot automatically creates the database directory and tables on startup:
+Aminosoft BenchPilot automatically creates the database directory and tables on startup (preserving existing paths):
 
 - **Linux**: `~/.benchpilot/data.db`
 - **Windows**: `%APPDATA%\BenchPilot\data.db`
 
 No external database server is required. You can back up your data anytime using **Export** in the sidebar (writes a portable `.json` file) or by copying `data.db` directly.
+
+### Resetting or Regenerating the Local Seed Database
+
+On startup, Aminosoft BenchPilot automatically removes any stale legacy preset labels from existing local databases and ensures default generic presets (`Personal`, `Office`, `Sample`, `Team`, `Client`) are available. If you want to completely reset your local database and regenerate the fresh first-run sample data, close the app and delete `data.db`:
+
+- **Linux**: `rm ~/.benchpilot/data.db`
+- **Windows (PowerShell)**: `Remove-Item "$env:APPDATA\BenchPilot\data.db"`
 
 ---
 
@@ -58,6 +60,8 @@ No external database server is required. You can back up your data anytime using
 ---
 
 ## Development Setup
+
+For a complete step-by-step Linux Mint guide (`.deb`, `.AppImage`, source build, and troubleshooting), see [`docs/LINUX_MINT_INSTALL.md`](docs/LINUX_MINT_INSTALL.md).
 
 ### Prerequisites
 

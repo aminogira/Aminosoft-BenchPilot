@@ -1,7 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { AccountPreset } from '@core/types/models';
 import { Sidebar, type NavTab } from '@app/components/Sidebar';
 import { ToastContainer, type ToastMessage } from '@app/components/Toast';
+import { FullscreenHint } from '@app/components/FullscreenHint';
+import { UsageModal } from '@app/components/UsageModal';
+import { AboutModal } from '@app/components/AboutModal';
 import { ProjectsPage } from '@app/pages/ProjectsPage';
 import { TodosPage } from '@app/pages/TodosPage';
 import { IdeasPage } from '@app/pages/IdeasPage';
@@ -14,6 +17,10 @@ export const App: React.FC = () => {
   const [dbPath, setDbPath] = useState('');
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [usageOpen, setUsageOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [showFullscreenHint, setShowFullscreenHint] = useState(false);
+  const fullscreenTimerRef = useRef<number | null>(null);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('benchpilot-theme');
@@ -54,6 +61,33 @@ export const App: React.FC = () => {
       .getDbPath()
       .then(setDbPath)
       .catch(() => {});
+
+    const unsubFullscreen = window.benchpilot.events.onFullscreenChange((isFullscreen) => {
+      if (fullscreenTimerRef.current !== null) {
+        window.clearTimeout(fullscreenTimerRef.current);
+        fullscreenTimerRef.current = null;
+      }
+      if (isFullscreen) {
+        setShowFullscreenHint(true);
+        fullscreenTimerRef.current = window.setTimeout(() => {
+          setShowFullscreenHint(false);
+          fullscreenTimerRef.current = null;
+        }, 3000);
+      } else {
+        setShowFullscreenHint(false);
+      }
+    });
+    const unsubUsage = window.benchpilot.events.onOpenUsage(() => setUsageOpen(true));
+    const unsubAbout = window.benchpilot.events.onOpenAbout(() => setAboutOpen(true));
+
+    return () => {
+      unsubFullscreen();
+      unsubUsage();
+      unsubAbout();
+      if (fullscreenTimerRef.current !== null) {
+        window.clearTimeout(fullscreenTimerRef.current);
+      }
+    };
   }, [loadPresets]);
 
   const handleExportBackup = async () => {
@@ -136,6 +170,10 @@ export const App: React.FC = () => {
         toasts={toasts}
         onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
+
+      <FullscreenHint visible={showFullscreenHint} />
+      <UsageModal isOpen={usageOpen} onClose={() => setUsageOpen(false)} />
+      <AboutModal isOpen={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
   );
 };
