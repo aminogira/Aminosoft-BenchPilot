@@ -72,6 +72,20 @@ npm run rebuild:electron
 npm run dev
 ```
 
+### Troubleshooting Installation & Native Modules
+
+- **Network timeouts (`ETIMEDOUT`) during `npm install`**: Node.js can stall on IPv6 when fetching Electron binaries from GitHub. Force IPv4-first DNS resolution or use an Electron mirror:
+  ```bash
+  NODE_OPTIONS=--dns-result-order=ipv4first npm install --foreground-scripts
+  # Optional mirror fallback if GitHub Releases is slow or blocked:
+  # ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm install
+  ```
+- **Corrupted or skipped Electron binary (`Error: Electron failed to install correctly`)**: Delete `node_modules/electron` (or `node_modules`) and run a clean install without `ELECTRON_SKIP_BINARY_DOWNLOAD=1`, then run `npm run rebuild:electron`.
+- **`better-sqlite3` ABI mismatch between Node (`npm test`) and Electron (`npm run dev`)**:
+  - For Electron (`npm run dev` / `npm run dist:*`), run `npm run rebuild:electron`.
+  - For Node (`npm test`), run `npm rebuild better-sqlite3`.
+- **Launching from an Electron-based IDE terminal**: `npm run dev` clears `ELECTRON_RUN_AS_NODE=` via `cross-env` so Electron opens as a desktop window instead of running in Node mode.
+
 ### Typecheck, Tests & Production Build
 
 ```bash
