@@ -1,0 +1,43 @@
+appId: com.aminosoft.benchpilot
+productName: Aminosoft BenchPilot
+copyright: Copyright © 2026 Aminosoft BenchPilot Contributors
+directories:
+  output: release
+  buildResources: packaging
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - docs/USAGE.md
+  - packaging/icon.png
+  - packaging/icon.ico
+  - packaging/icons/**/*
+  - package.json
+npmRebuild: true
+asar: true
+win:
+  icon: packaging/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+linux:
+  icon: packaging/icons
+  executableName: benchpilot
+  category: Utility
+  desktop:
+    entry:
+      Name: Aminosoft BenchPilot
+      Comment: Standalone offline-first desktop workspace
+      Categories: Utility;Development;
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true

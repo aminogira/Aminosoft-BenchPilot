@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#312E81" />
+      <stop offset="100%" stop-color="#4F46E5" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="none" stroke="#818CF8" stroke-opacity="0.35" stroke-width="8" />
+  <!-- Workbench matrix bars -->
+  <rect x="116" y="136" width="160" height="44" rx="14" fill="#FFFFFF" fill-opacity="0.95" />
+  <rect x="300" y="136" width="96" height="44" rx="14" fill="url(#accent)" />
+  <rect x="116" y="212" width="112" height="44" rx="14" fill="#C7D2FE" fill-opacity="0.9" />
+  <rect x="252" y="212" width="144" height="44" rx="14" fill="#FFFFFF" fill-opacity="0.95" />
+  <!-- Pilot chevron / bench base -->
+  <path d="M116 320 L256 388 L396 320 L396 364 L256 432 L116 364 Z" fill="#FFFFFF" fill-opacity="0.96" />
+</svg>

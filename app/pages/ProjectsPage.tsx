@@ -1,0 +1,626 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Search,
+  Plus,
+  Copy,
+  CopyPlus,
+  Pencil,
+  Trash2,
+  ArrowLeft,
+  Check,
+  CheckSquare,
+  Square,
+  Cpu,
+} from 'lucide-react';
+import type {
+  AccountPreset,
+  ProjectStatus,
+  ProjectWithStats,
+  TodoItem,
+  ToolMatrixEntry,
+} from '@core/types/models';
+import { ProjectModal } from '@app/components/ProjectModal';
+import { ToolMatrixModal } from '@app/components/ToolMatrixModal';
+
+interface ProjectsPageProps {
+  presets: AccountPreset[];
+  selectedProjectId: number | null;
+  onSelectProject: (id: number | null) => void;
+  onNotify: (text: string, type?: 'success' | 'error') => void;
+  refreshSignal: number;
+}
+
+const STATUS_BADGE: Record<ProjectStatus, string> = {
+  active: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+  paused: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+  archived: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700',
+};
+
+export const ProjectsPage: React.FC<ProjectsPageProps> = ({
+  presets,
+  selectedProjectId,
+  onSelectProject,
+  onNotify,
+  refreshSignal,
+}) => {
+  const [projects, setProjects] = useState<ProjectWithStats[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<ProjectWithStats | null>(null);
+
+  // Detail view state
+  const [activeProject, setActiveProject] = useState<ProjectWithStats | null>(null);
+  const [toolMatrix, setToolMatrix] = useState<ToolMatrixEntry[]>([]);
+  const [projectTodos, setProjectTodos] = useState<TodoItem[]>([]);
+  const [newTodoTitle, setNewTodoTitle] = useState('');
+  const [copiedId, setCopiedId] = useState<number | 'all' | null>(null);
+
+  const [toolModalOpen, setToolModalOpen] = useState(false);
+  const [editingTool, setEditingTool] = useState<ToolMatrixEntry | null>(null);
+
+  const loadProjects = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await window.benchpilot.projects.list(search);
+      setProjects(list);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to load projects', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [search, onNotify]);
+
+  const loadProjectDetail = useCallback(
+    async (id: number) => {
+      try {
+        const [proj, tools, todos] = await Promise.all([
+          window.benchpilot.projects.get(id),
+          window.benchpilot.toolMatrix.listByProject(id),
+          window.benchpilot.todos.list({ scope: 'project', projectId: id }),
+        ]);
+        if (!proj) {
+          onSelectProject(null);
+          return;
+        }
+        setActiveProject(proj);
+        setToolMatrix(tools);
+        setProjectTodos(todos);
+      } catch (err) {
+        onNotify(err instanceof Error ? err.message : 'Failed to load project details', 'error');
+      }
+    },
+    [onNotify, onSelectProject]
+  );
+
+  useEffect(() => {
+    loadProjects();
+  }, [loadProjects, refreshSignal]);
+
+  useEffect(() => {
+    if (selectedProjectId !== null) {
+      loadProjectDetail(selectedProjectId);
+    } else {
+      setActiveProject(null);
+    }
+  }, [selectedProjectId, loadProjectDetail, refreshSignal]);
+
+  const handleSaveProject = async (data: {
+    name: string;
+    description: string;
+    status: ProjectStatus;
+  }) => {
+    if (editingProject) {
+      await window.benchpilot.projects.update(editingProject.id, data);
+      onNotify(`Updated "${data.name}"`);
+      if (selectedProjectId === editingProject.id) {
+        await loadProjectDetail(editingProject.id);
+      }
+    } else {
+      const created = await window.benchpilot.projects.create(data);
+      onNotify(`Created "${created.name}"`);
+      onSelectProject(created.id);
+    }
+    await loadProjects();
+  };
+
+  const handleDuplicate = async (project: ProjectWithStats, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const copy = await window.benchpilot.projects.duplicate(project.id);
+    onNotify(`Duplicated "${project.name}" setup`);
+    await loadProjects();
+    if (selectedProjectId !== null) {
+      onSelectProject(copy.id);
+    }
+  };
+
+  const handleDeleteProject = async (project: ProjectWithStats, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (!window.confirm(`Delete project "${project.name}" and its tool matrix & to-dos?`)) {
+      return;
+    }
+    await window.benchpilot.projects.delete(project.id);
+    onNotify(`Deleted "${project.name}"`);
+    if (selectedProjectId === project.id) {
+      onSelectProject(null);
+    }
+    await loadProjects();
+  };
+
+  const handleCopyEntry = async (entry: ToolMatrixEntry) => {
+    const text = `${entry.role_label} -> ${entry.tool_name} (${entry.account_label})${
+      entry.notes ? ` — ${entry.notes}` : ''
+    }`;
+    await window.benchpilot.system.copyText(text);
+    setCopiedId(entry.id);
+    onNotify(`Copied ${entry.role_label}: ${entry.account_label}`);
+    setTimeout(() => setCopiedId((prev) => (prev === entry.id ? null : prev)), 1500);
+  };
+
+  const handleCopyFullMatrix = async () => {
+    if (!activeProject || toolMatrix.length === 0) return;
+    const lines = toolMatrix.map(
+      (t) =>
+        `- ${t.role_label} -> ${t.tool_name} (${t.account_label} account)${
+          t.notes ? ` | ${t.notes}` : ''
+        }`
+    );
+    await window.benchpilot.system.copyText(`${activeProject.name} AI Tool Matrix:\n${lines.join('\n')}`);
+    setCopiedId('all');
+    onNotify('Copied full AI Tool Matrix');
+    setTimeout(() => setCopiedId((prev) => (prev === 'all' ? null : prev)), 1500);
+  };
+
+  const handleSaveToolEntry = async (data: {
+    role_label: string;
+    tool_name: string;
+    account_label: string;
+    notes: string;
+  }) => {
+    if (!activeProject) return;
+    if (editingTool) {
+      await window.benchpilot.toolMatrix.update(editingTool.id, data);
+      onNotify(`Updated ${data.role_label}`);
+    } else {
+      await window.benchpilot.toolMatrix.create({
+        project_id: activeProject.id,
+        ...data,
+      });
+      onNotify(`Added ${data.role_label}`);
+    }
+    await loadProjectDetail(activeProject.id);
+    await loadProjects();
+  };
+
+  const handleDeleteToolEntry = async (entry: ToolMatrixEntry) => {
+    if (!activeProject) return;
+    await window.benchpilot.toolMatrix.delete(entry.id);
+    onNotify(`Removed ${entry.role_label}`);
+    await loadProjectDetail(activeProject.id);
+    await loadProjects();
+  };
+
+  const handleAddProjectTodo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeProject || !newTodoTitle.trim()) return;
+    await window.benchpilot.todos.create({
+      project_id: activeProject.id,
+      title: newTodoTitle.trim(),
+      priority: 'medium',
+    });
+    setNewTodoTitle('');
+    await loadProjectDetail(activeProject.id);
+    await loadProjects();
+  };
+
+  const handleToggleTodo = async (todoId: number) => {
+    if (!activeProject) return;
+    await window.benchpilot.todos.toggle(todoId);
+    await loadProjectDetail(activeProject.id);
+    await loadProjects();
+  };
+
+  const handleDeleteTodo = async (todoId: number) => {
+    if (!activeProject) return;
+    await window.benchpilot.todos.delete(todoId);
+    await loadProjectDetail(activeProject.id);
+    await loadProjects();
+  };
+
+  // Detail View
+  if (activeProject) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <button
+              onClick={() => onSelectProject(null)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white mb-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>All Projects</span>
+            </button>
+            <div className="flex items-center gap-3">
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                {activeProject.name}
+              </h2>
+              <span
+                className={`text-xs font-medium px-2.5 py-0.5 rounded-full border capitalize ${
+                  STATUS_BADGE[activeProject.status]
+                }`}
+              >
+                {activeProject.status}
+              </span>
+            </div>
+            {activeProject.description && (
+              <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
+                {activeProject.description}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => handleDuplicate(activeProject)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+            >
+              <CopyPlus className="w-3.5 h-3.5" />
+              <span>Duplicate Setup</span>
+            </button>
+            <button
+              onClick={() => {
+                setEditingProject(activeProject);
+                setProjectModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit</span>
+            </button>
+            <button
+              onClick={() => handleDeleteProject(activeProject)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-700 dark:text-red-300"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+          </div>
+        </div>
+
+        {/* AI Tool Matrix */}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                AI Tool Matrix
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Role-to-tool & account mapping with one-click copy
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {toolMatrix.length > 0 && (
+                <button
+                  onClick={handleCopyFullMatrix}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+                >
+                  {copiedId === 'all' ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedId === 'all' ? 'Copied' : 'Copy Matrix'}</span>
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setEditingTool(null);
+                  setToolModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Role</span>
+              </button>
+            </div>
+          </div>
+
+          {toolMatrix.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+              No AI tools mapped yet. Add a role to track which tool and account this project uses.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {toolMatrix.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1 min-w-[260px]">
+                    <div>
+                      <div className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+                        Role
+                      </div>
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                        {entry.role_label}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+                        Tool
+                      </div>
+                      <div className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
+                        {entry.tool_name}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+                        Account
+                      </div>
+                      <div className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200">
+                        {entry.account_label}
+                      </div>
+                    </div>
+                    {entry.notes && (
+                      <div className="sm:col-span-3 text-xs text-slate-500 dark:text-slate-400">
+                        {entry.notes}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => handleCopyEntry(entry)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
+                      title="One-click copy"
+                    >
+                      {copiedId === entry.id ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedId === entry.id ? 'Copied' : 'Copy'}</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setEditingTool(entry);
+                        setToolModalOpen(true);
+                      }}
+                      className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      title="Edit entry"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteToolEntry(entry)}
+                      className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      title="Delete entry"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Project To-Dos */}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Project To-Dos
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Tasks scoped to {activeProject.name}
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleAddProjectTodo}
+            className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex gap-2"
+          >
+            <input
+              type="text"
+              value={newTodoTitle}
+              onChange={(e) => setNewTodoTitle(e.target.value)}
+              placeholder={`Add a task for ${activeProject.name}...`}
+              className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <button
+              type="submit"
+              disabled={!newTodoTitle.trim()}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white"
+            >
+              Add Task
+            </button>
+          </form>
+
+          {projectTodos.length === 0 ? (
+            <div className="p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+              No tasks for this project yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {projectTodos.map((todo) => (
+                <div
+                  key={todo.id}
+                  className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                >
+                  <button
+                    onClick={() => handleToggleTodo(todo.id)}
+                    className="flex items-center gap-3 text-left flex-1 min-w-0"
+                  >
+                    {todo.is_done ? (
+                      <CheckSquare className="w-4 h-4 text-emerald-500 shrink-0" />
+                    ) : (
+                      <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                    )}
+                    <span
+                      className={`text-sm truncate ${
+                        todo.is_done
+                          ? 'line-through text-slate-400 dark:text-slate-500'
+                          : 'text-slate-800 dark:text-slate-200'
+                      }`}
+                    >
+                      {todo.title}
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => handleDeleteTodo(todo.id)}
+                    className="p-1 rounded text-slate-400 hover:text-red-500"
+                    title="Delete task"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <ProjectModal
+          isOpen={projectModalOpen}
+          initialProject={editingProject}
+          onClose={() => setProjectModalOpen(false)}
+          onSave={handleSaveProject}
+        />
+
+        <ToolMatrixModal
+          isOpen={toolModalOpen}
+          initialEntry={editingTool}
+          presets={presets}
+          onClose={() => setToolModalOpen(false)}
+          onSave={handleSaveToolEntry}
+        />
+      </div>
+    );
+  }
+
+  // Card Grid View
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Projects
+          </h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Manage project setups, AI tool matrices, and deliverables
+          </p>
+        </div>
+
+        <button
+          onClick={() => {
+            setEditingProject(null);
+            setProjectModalOpen(true);
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs"
+        >
+          <Plus className="w-4 h-4" />
+          <span>New Project</span>
+        </button>
+      </div>
+
+      <div className="relative max-w-md">
+        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search projects by name or description..."
+          className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+      </div>
+
+      {loading ? (
+        <div className="text-sm text-slate-500 dark:text-slate-400 py-8">Loading projects...</div>
+      ) : projects.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {search ? 'No projects match your search.' : 'No projects yet. Create your first project.'}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {projects.map((project) => (
+            <div
+              key={project.id}
+              onClick={() => onSelectProject(project.id)}
+              className="group cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:shadow-md transition-all flex flex-col justify-between gap-4"
+            >
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    {project.name}
+                  </h3>
+                  <span
+                    className={`text-[11px] font-medium px-2 py-0.5 rounded-full border capitalize shrink-0 ${
+                      STATUS_BADGE[project.status]
+                    }`}
+                  >
+                    {project.status}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 min-h-[2rem]">
+                  {project.description || 'No description provided.'}
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1">
+                    <Cpu className="w-3.5 h-3.5" />
+                    {project.tool_count} {project.tool_count === 1 ? 'tool' : 'tools'}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <CheckSquare className="w-3.5 h-3.5" />
+                    {project.todo_open_count} open
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={(e) => handleDuplicate(project, e)}
+                    className="p-1.5 rounded-md text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    title="Duplicate setup"
+                  >
+                    <CopyPlus className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingProject(project);
+                      setProjectModalOpen(true);
+                    }}
+                    className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    title="Edit project"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={(e) => handleDeleteProject(project, e)}
+                    className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    title="Delete project"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <ProjectModal
+        isOpen={projectModalOpen}
+        initialProject={editingProject}
+        onClose={() => setProjectModalOpen(false)}
+        onSave={handleSaveProject}
+      />
+    </div>
+  );
+};
