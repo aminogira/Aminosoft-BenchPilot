@@ -7,7 +7,7 @@ interface AboutModalProps {
 }
 
 export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
-  const [version, setVersion] = useState('0.1.0');
+  const [version, setVersion] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -55,29 +55,40 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
                 Aminosoft BenchPilot
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400">
-                Version {version} · MIT Open Source
+                {version ? `Version ${version} · ` : ''}MIT Open Source
               </div>
             </div>
           </div>
 
           <p className="leading-relaxed">
-            A standalone, offline-first desktop workspace for managing projects, AI tool matrices,
-            to-dos, and project ideas using a local SQLite database — with no login and no external
-            server required.
+            A standalone, offline-first desktop workspace backed by local SQLite for managing
+            projects, client info and handoff ownership, AI tool matrices, renewal dates, global
+            and project-scoped password vaults, sequential prompts, to-dos, and next project ideas
+            — with optional app lock, TOTP 2FA, and encrypted backups.
           </p>
 
-          <div className="rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-1.5">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Maintained as an open-source project with contributions from Aminosoft Global.
+          <div className="rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2">
+            <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+              MIT Open Source License
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              You are free to use, copy, modify, and share this software—including for commercial
+              projects—as long as you keep the original copyright and license notice. It is
+              provided &ldquo;AS IS&rdquo; with no warranty.
             </p>
-            <button
-              type="button"
-              onClick={handleOpenWebsite}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300"
-            >
-              <span>https://aminosoftglobal.com/</span>
-              <ExternalLink className="w-3 h-3" />
-            </button>
+            <div className="pt-1 border-t border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between gap-2">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Maintained by Aminosoft Global
+              </span>
+              <button
+                type="button"
+                onClick={handleOpenWebsite}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300"
+              >
+                <span>aminosoftglobal.com</span>
+                <ExternalLink className="w-3 h-3" />
+              </button>
+            </div>
           </div>
         </div>
 

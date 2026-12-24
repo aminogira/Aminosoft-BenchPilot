@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Trash2, Rocket, Tag } from 'lucide-react';
-import type { ProjectIdea } from '@core/types/models';
+import { FileText, ListOrdered, Pencil, Plus, Rocket, Tag, Trash2 } from 'lucide-react';
+import type { ProjectIdea, UpdateIdeaInput } from '@core/types/models';
+import { IdeaEditorModal } from '@app/components/IdeaEditorModal';
 
 interface IdeasPageProps {
   onPromoted: (projectId: number, projectName: string) => void;
@@ -17,6 +18,7 @@ export const IdeasPage: React.FC<IdeasPageProps> = ({
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [tagsInput, setTagsInput] = useState('');
+  const [editingIdea, setEditingIdea] = useState<ProjectIdea | null>(null);
 
   const loadIdeas = useCallback(async () => {
     try {
@@ -50,6 +52,12 @@ export const IdeasPage: React.FC<IdeasPageProps> = ({
     await loadIdeas();
   };
 
+  const handleSaveEdit = async (id: number, data: UpdateIdeaInput) => {
+    await window.benchpilot.ideas.update(id, data);
+    onNotify('Updated idea');
+    await loadIdeas();
+  };
+
   const handleDelete = async (id: number) => {
     await window.benchpilot.ideas.delete(id);
     onNotify('Deleted idea');
@@ -69,7 +77,8 @@ export const IdeasPage: React.FC<IdeasPageProps> = ({
           Next Project Ideas
         </h2>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Capture future concepts and promote them into active projects when ready
+          Capture concepts, refine details & sequential prompts, and promote them into active
+          projects
         </p>
       </div>
 
@@ -133,6 +142,24 @@ export const IdeasPage: React.FC<IdeasPageProps> = ({
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   {idea.summary || 'No summary provided.'}
                 </p>
+
+                {(idea.details || idea.prompts.length > 0 || idea.references_text) && (
+                  <div className="flex flex-wrap gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    {idea.prompts.length > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-medium">
+                        <ListOrdered className="w-3 h-3" />
+                        {idea.prompts.length} {idea.prompts.length === 1 ? 'prompt' : 'prompts'}
+                      </span>
+                    )}
+                    {(idea.details || idea.prompt_notes || idea.references_text) && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
+                        <FileText className="w-3 h-3" />
+                        Rich notes attached
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {idea.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {idea.tags.map((tag) => (
@@ -156,18 +183,36 @@ export const IdeasPage: React.FC<IdeasPageProps> = ({
                   <Rocket className="w-3.5 h-3.5" />
                   <span>Promote to Project</span>
                 </button>
-                <button
-                  onClick={() => handleDelete(idea.id)}
-                  className="p-1.5 rounded-md text-slate-400 hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  title="Delete idea"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setEditingIdea(idea)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                    title="Edit details & prompts"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    onClick={() => handleDelete(idea.id)}
+                    className="p-1.5 rounded-md text-slate-400 hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    title="Delete idea"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
         </div>
       )}
+
+      <IdeaEditorModal
+        isOpen={editingIdea !== null}
+        idea={editingIdea}
+        onClose={() => setEditingIdea(null)}
+        onSave={handleSaveEdit}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

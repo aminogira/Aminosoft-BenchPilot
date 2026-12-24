@@ -12,6 +12,10 @@ files:
   - packaging/icon.ico
   - packaging/icons/**/*
   - package.json
+asarUnpack:
+  - packaging/icons/**/*
+  - packaging/icon.png
+  - packaging/icon.ico
 npmRebuild: true
 asar: true
 win:
@@ -23,12 +27,14 @@ win:
 linux:
   icon: packaging/icons
   executableName: benchpilot
+  maintainer: Aminosoft <support@aminosoftglobal.com>
   category: Utility
   desktop:
-    entry:
-      Name: Aminosoft BenchPilot
-      Comment: Standalone offline-first desktop workspace
-      Categories: Utility;Development;
+    Name: Aminosoft BenchPilot
+    Comment: Standalone offline-first desktop workspace
+    Categories: Utility;Development;
+    Icon: benchpilot
+    StartupWMClass: benchpilot
   target:
     - target: AppImage
       arch:
@@ -36,6 +42,8 @@ linux:
     - target: deb
       arch:
         - x64
+deb:
+  afterInstall: packaging/linux/after-install.sh
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

@@ -72,11 +72,25 @@ sudo apt install -y ./Aminosoft*.deb ./benchpilot*.deb 2>/dev/null || sudo apt i
 
 > Note: `packaging/electron-builder.yml` sets `executableName: benchpilot` and `desktop.entry.Name: Aminosoft BenchPilot`, so the `.deb` installs the `benchpilot` command and registers **Aminosoft BenchPilot** in the **Accessories / Utility** application menu with the custom icon from `packaging/icons/`.
 
-Verify the installation and desktop entry:
+Verify the installation, desktop entry, and icon cache:
 
 ```bash
 which benchpilot
-ls -la /usr/share/applications/*benchpilot*
+cat /usr/share/applications/benchpilot.desktop
+ls -la /usr/share/icons/hicolor/*/apps/benchpilot.png
+```
+
+If Cinnamon/MATE still shows a generic gear icon after installing or upgrading, refresh the icon cache and desktop database:
+
+```bash
+sudo gtk-update-icon-cache -f -t /usr/share/icons/hicolor
+sudo update-desktop-database /usr/share/applications
+```
+
+You can also verify the running window's X11 class matches `StartupWMClass=benchpilot` by launching `benchpilot` and running:
+
+```bash
+xprop | grep WM_CLASS
 ```
 
 Launch from the terminal or open your **Menu → Accessories → Aminosoft BenchPilot**:
@@ -163,7 +177,90 @@ sudo apt install -y ./release/*.deb
 
 ---
 
-## 3. First-Run & Database Notes
+## 3. Upgrading from a Previous Version
+
+Follow these steps when upgrading Aminosoft BenchPilot on Linux Mint (whether you previously installed a `.deb` package or a manual `.AppImage` under `/opt/Aminosoft-BenchPilot/`). Your SQLite data in `~/.benchpilot/` is preserved across upgrades.
+
+### Step 1: Close BenchPilot & Back Up Your SQLite Database
+
+Close any running BenchPilot window first so SQLite checkpoints its Write-Ahead Log (`-wal` / `-shm`):
+
+```bash
+pkill -f benchpilot || true
+```
+
+Back up `~/.benchpilot/data.db` along with any WAL/SHM/journal files (`data.db-wal`, `data.db-shm`, `data.db-journal`) into a timestamped backup directory:
+
+```bash
+BACKUP_DIR="$HOME/.benchpilot-backups/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP_DIR"
+cp -a ~/.benchpilot/data.db* "$BACKUP_DIR/"
+ls -la "$BACKUP_DIR"
+```
+
+### Step 2: Remove Any Previous Installation & Conflicting Menu Entries
+
+Remove any previously installed `.deb` package (this does **not** touch `~/.benchpilot/`):
+
+```bash
+sudo apt remove -y benchpilot || true
+```
+
+Remove any legacy manual AppImage installation or conflicting `.desktop` / icon files that would otherwise create duplicate menu entries:
+
+```bash
+sudo rm -rf /opt/Aminosoft-BenchPilot
+sudo rm -f /usr/share/applications/aminosoft-benchpilot.desktop
+sudo rm -f /usr/share/applications/*benchpilot*.desktop
+sudo rm -f /usr/share/icons/hicolor/*/apps/*benchpilot*.png
+rm -f ~/.local/share/applications/*benchpilot*.desktop ~/.local/share/applications/appimagekit_*BenchPilot*.desktop
+```
+
+### Step 3: Build & Install the New Version
+
+From your repository directory (`~/Projects/Aminosoft-BenchPilot`):
+
+```bash
+cd ~/Projects/Aminosoft-BenchPilot
+npm run rebuild:electron
+npm run dist:linux
+```
+
+Install the newly built `.deb` package (recommended):
+
+```bash
+sudo apt install -y ./release/benchpilot_*.deb
+```
+
+*(Optional `.AppImage` fallback if you prefer not to install the `.deb`)*:
+
+```bash
+chmod +x ./release/"Aminosoft BenchPilot-"*.AppImage
+./release/"Aminosoft BenchPilot-"*.AppImage
+```
+
+### Step 4: Refresh Desktop & Icon Caches
+
+`packaging/linux/after-install.sh` runs these automatically during `.deb` installation, but running them explicitly ensures Cinnamon/MATE/Xfce picks up the updated `.desktop` entry and icons immediately:
+
+```bash
+sudo gtk-update-icon-cache -f -t /usr/share/icons/hicolor
+sudo update-desktop-database /usr/share/applications
+```
+
+### Step 5: Post-Upgrade Verification Checklist
+
+Launch BenchPilot from your terminal (`benchpilot`) or **Menu → Accessories → Aminosoft BenchPilot** and verify:
+
+1. **Schema Migrations & Data Integrity**: Existing projects, tool matrix rows, vault entries, to-dos, and ideas load cleanly (`initializeSchema()` runs idempotent `CREATE TABLE IF NOT EXISTS` and `ALTER TABLE ... ADD COLUMN` migrations automatically on first launch).
+2. **Version Check**: Open **Help → About Aminosoft BenchPilot** and confirm the expected version (`0.1.0` or newer) is displayed.
+3. **Theme Persistence**: Confirm your previously selected theme (Light, Dark, or System) from **Settings** is preserved across restart.
+4. **Usage Guide**: Open **Help → Usage Guide** and confirm the in-app guide modal renders cleanly.
+5. **Taskbar & Menu Icon**: Confirm the panel/taskbar, Alt+Tab switcher, and application menu show a single **Aminosoft BenchPilot** entry with the custom icon (no generic gear icon and no duplicate launcher).
+
+---
+
+## 4. First-Run & Database Notes
 
 ### Local SQLite Database Location
 
@@ -210,7 +307,7 @@ account_presets  project_ideas    projects         todos            tool_matrix
 
 ---
 
-## 4. Troubleshooting (Linux Mint)
+## 5. Troubleshooting (Linux Mint)
 
 ### `Error: Electron failed to install correctly, please delete node_modules/electron and try installing again`
 Electron's `postinstall` script (`node install.js`) was skipped or interrupted. Fix it with:

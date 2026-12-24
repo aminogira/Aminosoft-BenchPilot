@@ -11,16 +11,29 @@ import {
   CheckSquare,
   Square,
   Cpu,
+  CalendarClock,
+  Globe,
+  Server,
+  GitBranch,
+  Shield,
+  User,
 } from 'lucide-react';
 import type {
   AccountPreset,
+  CreateVaultEntryInput,
+  IdeaPromptEntry,
   ProjectStatus,
   ProjectWithStats,
   TodoItem,
   ToolMatrixEntry,
+  UpcomingRenewal,
+  VaultEntry,
 } from '@core/types/models';
 import { ProjectModal } from '@app/components/ProjectModal';
 import { ToolMatrixModal } from '@app/components/ToolMatrixModal';
+import { VaultModal } from '@app/components/VaultModal';
+import { SecretField } from '@app/components/SecretField';
+import { SequentialPromptsSection } from '@app/components/SequentialPromptsSection';
 
 interface ProjectsPageProps {
   presets: AccountPreset[];
@@ -31,10 +44,34 @@ interface ProjectsPageProps {
 }
 
 const STATUS_BADGE: Record<ProjectStatus, string> = {
-  active: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
-  paused: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
-  archived: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700',
+  active:
+    'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+  paused:
+    'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+  archived:
+    'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700',
 };
+
+function formatDaysUntil(days: number): string {
+  if (days < 0) return `${Math.abs(days)}d overdue`;
+  if (days === 0) return 'Due today';
+  if (days === 1) return 'Due tomorrow';
+  return `In ${days}d`;
+}
+
+function getRenewalPillClass(renewalDate: string): string {
+  const today = new Date();
+  const midnight = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const parsed = new Date(`${renewalDate}T00:00:00Z`);
+  const days = Math.round((parsed.getTime() - midnight) / 86_400_000);
+  if (days < 0) {
+    return 'bg-red-50 text-red-700 border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30';
+  }
+  if (days <= 30) {
+    return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
+  }
+  return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+}
 
 export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   presets,
@@ -44,6 +81,7 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   refreshSignal,
 }) => {
   const [projects, setProjects] = useState<ProjectWithStats[]>([]);
+  const [upcomingRenewals, setUpcomingRenewals] = useState<UpcomingRenewal[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -54,17 +92,25 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   const [activeProject, setActiveProject] = useState<ProjectWithStats | null>(null);
   const [toolMatrix, setToolMatrix] = useState<ToolMatrixEntry[]>([]);
   const [projectTodos, setProjectTodos] = useState<TodoItem[]>([]);
+  const [projectVault, setProjectVault] = useState<VaultEntry[]>([]);
   const [newTodoTitle, setNewTodoTitle] = useState('');
-  const [copiedId, setCopiedId] = useState<number | 'all' | null>(null);
+  const [copiedId, setCopiedId] = useState<string | number | null>(null);
 
   const [toolModalOpen, setToolModalOpen] = useState(false);
   const [editingTool, setEditingTool] = useState<ToolMatrixEntry | null>(null);
 
+  const [vaultModalOpen, setVaultModalOpen] = useState(false);
+  const [editingVault, setEditingVault] = useState<VaultEntry | null>(null);
+
   const loadProjects = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await window.benchpilot.projects.list(search);
+      const [list, renewals] = await Promise.all([
+        window.benchpilot.projects.list(search),
+        window.benchpilot.vault.upcomingRenewals(45),
+      ]);
       setProjects(list);
+      setUpcomingRenewals(renewals);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to load projects', 'error');
     } finally {
@@ -75,10 +121,11 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   const loadProjectDetail = useCallback(
     async (id: number) => {
       try {
-        const [proj, tools, todos] = await Promise.all([
+        const [proj, tools, todos, vault] = await Promise.all([
           window.benchpilot.projects.get(id),
           window.benchpilot.toolMatrix.listByProject(id),
           window.benchpilot.todos.list({ scope: 'project', projectId: id }),
+          window.benchpilot.vault.list({ scope: 'project', projectId: id }),
         ]);
         if (!proj) {
           onSelectProject(null);
@@ -87,6 +134,7 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
         setActiveProject(proj);
         setToolMatrix(tools);
         setProjectTodos(todos);
+        setProjectVault(vault);
       } catch (err) {
         onNotify(err instanceof Error ? err.message : 'Failed to load project details', 'error');
       }
@@ -110,6 +158,13 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
     name: string;
     description: string;
     status: ProjectStatus;
+    client_name: string;
+    client_contact: string;
+    client_notes: string;
+    domain_owner: string;
+    hosting_owner: string;
+    repo_owner: string;
+    overview_notes: string;
   }) => {
     if (editingProject) {
       await window.benchpilot.projects.update(editingProject.id, data);
@@ -166,16 +221,28 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
           t.notes ? ` | ${t.notes}` : ''
         }`
     );
-    await window.benchpilot.system.copyText(`${activeProject.name} AI Tool Matrix:\n${lines.join('\n')}`);
+    await window.benchpilot.system.copyText(
+      `${activeProject.name} AI Tool Matrix:\n${lines.join('\n')}`
+    );
     setCopiedId('all');
     onNotify('Copied full AI Tool Matrix');
     setTimeout(() => setCopiedId((prev) => (prev === 'all' ? null : prev)), 1500);
+  };
+
+  const handleUpdateProjectPrompts = async (nextPrompts: IdeaPromptEntry[]) => {
+    if (!activeProject) return;
+    const updated = await window.benchpilot.projects.update(activeProject.id, {
+      prompts: nextPrompts,
+    });
+    setActiveProject(updated);
+    await loadProjects();
   };
 
   const handleSaveToolEntry = async (data: {
     role_label: string;
     tool_name: string;
     account_label: string;
+    renewal_date: string | null;
     notes: string;
   }) => {
     if (!activeProject) return;
@@ -197,6 +264,32 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
     if (!activeProject) return;
     await window.benchpilot.toolMatrix.delete(entry.id);
     onNotify(`Removed ${entry.role_label}`);
+    await loadProjectDetail(activeProject.id);
+    await loadProjects();
+  };
+
+  const handleSaveVaultEntry = async (data: CreateVaultEntryInput) => {
+    if (!activeProject) return;
+    if (editingVault) {
+      await window.benchpilot.vault.update(editingVault.id, data);
+      onNotify(`Updated "${data.label}"`);
+    } else {
+      await window.benchpilot.vault.create({
+        ...data,
+        scope: 'project',
+        project_id: activeProject.id,
+      });
+      onNotify(`Added credential "${data.label}"`);
+    }
+    await loadProjectDetail(activeProject.id);
+    await loadProjects();
+  };
+
+  const handleDeleteVaultEntry = async (entry: VaultEntry) => {
+    if (!activeProject) return;
+    if (!window.confirm(`Delete credential "${entry.label}"?`)) return;
+    await window.benchpilot.vault.delete(entry.id);
+    onNotify(`Deleted "${entry.label}"`);
     await loadProjectDetail(activeProject.id);
     await loadProjects();
   };
@@ -288,6 +381,127 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
           </div>
         </div>
 
+        {/* Client Info (Optional) */}
+        {(activeProject.client_name ||
+          activeProject.client_contact ||
+          activeProject.client_notes) && (
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-indigo-500" />
+                <span>Client Info</span>
+              </h3>
+              <button
+                onClick={() => {
+                  setEditingProject(activeProject);
+                  setProjectModalOpen(true);
+                }}
+                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
+                Edit Client
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-x-6 gap-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+              {activeProject.client_name && (
+                <div>
+                  <span className="text-slate-400">Name: </span>
+                  <span className="font-semibold">{activeProject.client_name}</span>
+                </div>
+              )}
+              {activeProject.client_contact && (
+                <div>
+                  <span className="text-slate-400">Contact: </span>
+                  <span className="font-mono">{activeProject.client_contact}</span>
+                </div>
+              )}
+              {activeProject.client_notes && (
+                <div className="w-full text-slate-500 dark:text-slate-400">
+                  {activeProject.client_notes}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Client Handoff Metadata */}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Client Handoff Ownership
+            </h3>
+            <button
+              onClick={() => {
+                setEditingProject(activeProject);
+                setProjectModalOpen(true);
+              }}
+              className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+            >
+              Update Ownership
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="flex items-center gap-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+              <Globe className="w-4 h-4 text-indigo-500 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[11px] text-slate-400">Domain</div>
+                <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                  {activeProject.domain_owner || 'Unassigned'}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+              <Server className="w-4 h-4 text-emerald-500 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[11px] text-slate-400">Hosting</div>
+                <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                  {activeProject.hosting_owner || 'Unassigned'}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 px-3 py-2">
+              <GitBranch className="w-4 h-4 text-amber-500 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-[11px] text-slate-400">Repository</div>
+                <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                  {activeProject.repo_owner || 'Unassigned'}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Overview Notes & Sequential Prompts (parity with Next Ideas) */}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+          {activeProject.overview_notes && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Workspace Overview & Notes
+                </h3>
+                <button
+                  onClick={() => {
+                    setEditingProject(activeProject);
+                    setProjectModalOpen(true);
+                  }}
+                  className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+                >
+                  Edit Notes
+                </button>
+              </div>
+              <div className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed bg-slate-50 dark:bg-slate-950 rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5">
+                {activeProject.overview_notes}
+              </div>
+            </div>
+          )}
+
+          <SequentialPromptsSection
+            prompts={activeProject.prompts}
+            onChange={handleUpdateProjectPrompts}
+            onNotify={onNotify}
+            subtitle="Add, edit, reorder, copy, or mark prompts as proceeded"
+          />
+        </section>
+
         {/* AI Tool Matrix */}
         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
@@ -296,7 +510,7 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                 AI Tool Matrix
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Role-to-tool & account mapping with one-click copy
+                Role-to-tool, account mapping, and optional renewal dates with one-click copy
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -337,7 +551,7 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                   key={entry.id}
                   className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1 min-w-[260px]">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 flex-1 min-w-[260px]">
                     <div>
                       <div className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
                         Role
@@ -362,8 +576,25 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                         {entry.account_label}
                       </div>
                     </div>
+                    <div>
+                      <div className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+                        Renewal
+                      </div>
+                      {entry.renewal_date ? (
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border ${getRenewalPillClass(
+                            entry.renewal_date
+                          )}`}
+                        >
+                          <CalendarClock className="w-3 h-3" />
+                          {entry.renewal_date}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
+                    </div>
                     {entry.notes && (
-                      <div className="sm:col-span-3 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="sm:col-span-4 text-xs text-slate-500 dark:text-slate-400">
                         {entry.notes}
                       </div>
                     )}
@@ -396,6 +627,99 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                       onClick={() => handleDeleteToolEntry(entry)}
                       className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                       title="Delete entry"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Project Credentials (Vault Scoped to Project) */}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <Shield className="w-4 h-4 text-indigo-500" />
+                <span>Project Credentials</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Hosting, email, API keys, and environment test users (Dev, Sandbox, Live)
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                setEditingVault(null);
+                setVaultModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Credential</span>
+            </button>
+          </div>
+
+          {projectVault.length === 0 ? (
+            <div className="p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+              No project-scoped credentials yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {projectVault.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                >
+                  <div className="space-y-1 min-w-[240px] flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                        {entry.label}
+                      </span>
+                      {entry.environment && (
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30">
+                          {entry.environment}
+                        </span>
+                      )}
+                      {entry.renewal_date && (
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border ${getRenewalPillClass(
+                            entry.renewal_date
+                          )}`}
+                        >
+                          <CalendarClock className="w-3 h-3" />
+                          {entry.renewal_date}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap gap-3">
+                      {entry.service_name && <span>{entry.service_name}</span>}
+                      {entry.username && <span className="font-mono">{entry.username}</span>}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <SecretField
+                      value={entry.secret_value}
+                      label={entry.label}
+                      compact
+                      onCopy={() => onNotify(`Copied secret for "${entry.label}"`)}
+                    />
+                    <button
+                      onClick={() => {
+                        setEditingVault(entry);
+                        setVaultModalOpen(true);
+                      }}
+                      className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      title="Edit credential"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteVaultEntry(entry)}
+                      className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      title="Delete credential"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -496,6 +820,16 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
           onClose={() => setToolModalOpen(false)}
           onSave={handleSaveToolEntry}
         />
+
+        <VaultModal
+          isOpen={vaultModalOpen}
+          initialEntry={editingVault}
+          projects={projects}
+          defaultScope="project"
+          defaultProjectId={activeProject.id}
+          onClose={() => setVaultModalOpen(false)}
+          onSave={handleSaveVaultEntry}
+        />
       </div>
     );
   }
@@ -509,7 +843,7 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
             Projects
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Manage project setups, AI tool matrices, and deliverables
+            Manage project setups, client handoff ownership, AI tool matrices, and credentials
           </p>
         </div>
 
@@ -525,13 +859,44 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
         </button>
       </div>
 
+      {/* Upcoming Renewals Banner (independent of To-Dos) */}
+      {upcomingRenewals.length > 0 && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 p-4 space-y-2.5">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+            <CalendarClock className="w-4 h-4" />
+            <span>Upcoming & Overdue Renewals ({upcomingRenewals.length})</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {upcomingRenewals.slice(0, 8).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (item.project_id) onSelectProject(item.project_id);
+                }}
+                className={`text-left px-3 py-1.5 rounded-lg border text-xs transition-colors ${
+                  item.days_until < 0
+                    ? 'bg-red-50 border-red-200 text-red-800 dark:bg-red-950/40 dark:border-red-900/60 dark:text-red-200'
+                    : 'bg-white border-amber-200 text-slate-800 dark:bg-slate-900 dark:border-amber-800/50 dark:text-slate-200'
+                }`}
+              >
+                <div className="font-semibold">{item.label}</div>
+                <div className="text-[11px] opacity-80">
+                  {item.detail} · {item.renewal_date} ({formatDaysUntil(item.days_until)})
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="relative max-w-md">
         <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search projects by name or description..."
+          placeholder="Search projects by name, description, or owner..."
           className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
       </div>
@@ -552,7 +917,7 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
               onClick={() => onSelectProject(project.id)}
               className="group cursor-pointer rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:shadow-md transition-all flex flex-col justify-between gap-4"
             >
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="text-base font-semibold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                     {project.name}
@@ -568,6 +933,35 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                 <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 min-h-[2rem]">
                   {project.description || 'No description provided.'}
                 </p>
+
+                {(project.client_name ||
+                  project.domain_owner ||
+                  project.hosting_owner ||
+                  project.repo_owner) && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5 text-[11px]">
+                    {project.client_name && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-medium">
+                        <User className="w-2.5 h-2.5" />
+                        {project.client_name}
+                      </span>
+                    )}
+                    {project.domain_owner && (
+                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        Domain: {project.domain_owner}
+                      </span>
+                    )}
+                    {project.hosting_owner && (
+                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        Host: {project.hosting_owner}
+                      </span>
+                    )}
+                    {project.repo_owner && (
+                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        Repo: {project.repo_owner}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -580,6 +974,12 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                     <CheckSquare className="w-3.5 h-3.5" />
                     {project.todo_open_count} open
                   </span>
+                  {project.vault_count > 0 && (
+                    <span className="inline-flex items-center gap-1">
+                      <Shield className="w-3.5 h-3.5" />
+                      {project.vault_count}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1">

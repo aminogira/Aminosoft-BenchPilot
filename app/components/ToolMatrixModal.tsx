@@ -11,6 +11,7 @@ interface ToolMatrixModalProps {
     role_label: string;
     tool_name: string;
     account_label: string;
+    renewal_date: string | null;
     notes: string;
   }) => Promise<void>;
 }
@@ -27,6 +28,7 @@ export const ToolMatrixModal: React.FC<ToolMatrixModalProps> = ({
   const [roleLabel, setRoleLabel] = useState('');
   const [toolName, setToolName] = useState('');
   const [accountLabel, setAccountLabel] = useState('');
+  const [renewalDate, setRenewalDate] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -35,6 +37,7 @@ export const ToolMatrixModal: React.FC<ToolMatrixModalProps> = ({
       setRoleLabel(initialEntry?.role_label ?? '');
       setToolName(initialEntry?.tool_name ?? '');
       setAccountLabel(initialEntry?.account_label ?? '');
+      setRenewalDate(initialEntry?.renewal_date ?? '');
       setNotes(initialEntry?.notes ?? '');
     }
   }, [isOpen, initialEntry]);
@@ -50,6 +53,7 @@ export const ToolMatrixModal: React.FC<ToolMatrixModalProps> = ({
         role_label: roleLabel.trim(),
         tool_name: toolName.trim(),
         account_label: accountLabel.trim(),
+        renewal_date: renewalDate.trim() || null,
         notes: notes.trim(),
       });
       onClose();
@@ -101,18 +105,32 @@ export const ToolMatrixModal: React.FC<ToolMatrixModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              AI Tool *
-            </label>
-            <input
-              type="text"
-              required
-              value={toolName}
-              onChange={(e) => setToolName(e.target.value)}
-              placeholder="e.g. Gemini, Antigravity, Flow, GitHub Copilot"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                AI Tool / Service *
+              </label>
+              <input
+                type="text"
+                required
+                value={toolName}
+                onChange={(e) => setToolName(e.target.value)}
+                placeholder="e.g. Gemini, Antigravity, Flow"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Renewal Date (Optional)
+              </label>
+              <input
+                type="date"
+                value={renewalDate}
+                onChange={(e) => setRenewalDate(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
           </div>
 
           <div>
@@ -161,7 +179,7 @@ export const ToolMatrixModal: React.FC<ToolMatrixModalProps> = ({
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional usage notes, prompt guidelines, or workspace link..."
+              placeholder="Optional notes, seat info, or prompt context..."
               className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
             />
           </div>
@@ -179,7 +197,7 @@ export const ToolMatrixModal: React.FC<ToolMatrixModalProps> = ({
               disabled={saving || !roleLabel.trim() || !toolName.trim() || !accountLabel.trim()}
               className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white"
             >
-              {saving ? 'Saving...' : initialEntry ? 'Save Entry' : 'Add Entry'}
+              {saving ? 'Saving...' : initialEntry ? 'Save Changes' : 'Add Role'}
             </button>
           </div>
         </form>
