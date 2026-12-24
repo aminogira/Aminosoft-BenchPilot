@@ -4,6 +4,9 @@ import {
   CheckSquare,
   Lightbulb,
   KeyRound,
+  Shield,
+  Settings,
+  Wand2,
   Sun,
   Moon,
   Download,
@@ -11,23 +14,30 @@ import {
   Database,
 } from 'lucide-react';
 
-export type NavTab = 'projects' | 'todos' | 'ideas' | 'presets';
+export type NavTab = 'projects' | 'todos' | 'ideas' | 'vault' | 'presets' | 'settings';
 
 interface SidebarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
+  onOpenGenerator: () => void;
   onExportBackup: () => void;
   onImportBackup: (mode: 'merge' | 'replace') => void;
   dbPath: string;
 }
 
-const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+const NAV_ITEMS: Array<{
+  id: NavTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
   { id: 'projects', label: 'Projects', icon: FolderKanban },
   { id: 'todos', label: 'To-Do List', icon: CheckSquare },
   { id: 'ideas', label: 'Next Ideas', icon: Lightbulb },
+  { id: 'vault', label: 'Password Vault', icon: Shield },
   { id: 'presets', label: 'Account Presets', icon: KeyRound },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -35,6 +45,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectTab,
   theme,
   onToggleTheme,
+  onOpenGenerator,
   onExportBackup,
   onImportBackup,
   dbPath,
@@ -79,6 +90,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <button
+          onClick={onOpenGenerator}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 dark:text-indigo-300 transition-colors"
+        >
+          <Wand2 className="w-3.5 h-3.5" />
+          <span>Password Generator</span>
+        </button>
+
         <div className="grid grid-cols-2 gap-1.5">
           <button
             onClick={onExportBackup}

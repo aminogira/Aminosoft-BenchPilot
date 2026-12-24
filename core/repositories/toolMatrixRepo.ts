@@ -5,13 +5,18 @@ import type {
   UpdateToolMatrixInput,
 } from '../types/models';
 
+function normalizeRenewalDate(value: string | null | undefined): string | null {
+  const trimmed = (value ?? '').trim();
+  return trimmed ? trimmed : null;
+}
+
 export function listToolMatrixByProject(
   db: Database.Database,
   projectId: number
 ): ToolMatrixEntry[] {
   return db
     .prepare(
-      `SELECT id, project_id, role_label, tool_name, account_label, notes, sort_order, created_at, updated_at
+      `SELECT id, project_id, role_label, tool_name, account_label, renewal_date, notes, sort_order, created_at, updated_at
        FROM tool_matrix
        WHERE project_id = ?
        ORDER BY sort_order ASC, id ASC`
@@ -37,14 +42,15 @@ export function createToolMatrixEntry(
 
   const result = db
     .prepare(
-      `INSERT INTO tool_matrix (project_id, role_label, tool_name, account_label, notes, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO tool_matrix (project_id, role_label, tool_name, account_label, renewal_date, notes, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       input.project_id,
       roleLabel,
       toolName,
       accountLabel,
+      normalizeRenewalDate(input.renewal_date),
       (input.notes ?? '').trim(),
       sortOrder
     );
@@ -79,12 +85,16 @@ export function updateToolMatrixEntry(
 
   const notes = input.notes !== undefined ? input.notes.trim() : existing.notes;
   const sortOrder = input.sort_order !== undefined ? input.sort_order : existing.sort_order;
+  const renewalDate =
+    input.renewal_date !== undefined
+      ? normalizeRenewalDate(input.renewal_date)
+      : existing.renewal_date;
 
   db.prepare(
     `UPDATE tool_matrix
-     SET role_label = ?, tool_name = ?, account_label = ?, notes = ?, sort_order = ?, updated_at = datetime('now')
+     SET role_label = ?, tool_name = ?, account_label = ?, renewal_date = ?, notes = ?, sort_order = ?, updated_at = datetime('now')
      WHERE id = ?`
-  ).run(roleLabel, toolName, accountLabel, notes, sortOrder, id);
+  ).run(roleLabel, toolName, accountLabel, renewalDate, notes, sortOrder, id);
 
   db.prepare(`UPDATE projects SET updated_at = datetime('now') WHERE id = ?`).run(
     existing.project_id

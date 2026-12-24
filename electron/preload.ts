@@ -6,10 +6,14 @@ import type {
   CreateProjectInput,
   CreateTodoInput,
   CreateToolMatrixInput,
+  CreateVaultEntryInput,
   TodoFilter,
   UpdateAccountPresetInput,
+  UpdateIdeaInput,
   UpdateProjectInput,
   UpdateToolMatrixInput,
+  UpdateVaultEntryInput,
+  VaultFilter,
 } from '../core/types/models';
 
 const api: BenchPilotApi = {
@@ -71,12 +75,47 @@ const api: BenchPilotApi = {
   ideas: {
     list: () => ipcRenderer.invoke('ideas:list'),
     create: (input: CreateIdeaInput) => ipcRenderer.invoke('ideas:create', input),
+    update: (id: number, input: UpdateIdeaInput) => ipcRenderer.invoke('ideas:update', id, input),
     delete: (id: number) => ipcRenderer.invoke('ideas:delete', id),
     promoteToProject: (id: number) => ipcRenderer.invoke('ideas:promoteToProject', id),
   },
+  vault: {
+    list: (filter?: VaultFilter) => ipcRenderer.invoke('vault:list', filter),
+    create: (input: CreateVaultEntryInput) => ipcRenderer.invoke('vault:create', input),
+    update: (id: number, input: UpdateVaultEntryInput) =>
+      ipcRenderer.invoke('vault:update', id, input),
+    delete: (id: number) => ipcRenderer.invoke('vault:delete', id),
+    upcomingRenewals: (withinDays?: number) =>
+      ipcRenderer.invoke('vault:upcomingRenewals', withinDays),
+  },
+  settings: {
+    getTheme: () => ipcRenderer.invoke('settings:getTheme'),
+    setTheme: (theme: 'light' | 'dark') => ipcRenderer.invoke('settings:setTheme', theme),
+    getSecurity: () => ipcRenderer.invoke('settings:getSecurity'),
+    getLockStatus: () => ipcRenderer.invoke('settings:getLockStatus'),
+    verifyUnlock: (input: { password?: string; totpCode?: string }) =>
+      ipcRenderer.invoke('settings:verifyUnlock', input),
+    generateEncryptionKey: () => ipcRenderer.invoke('settings:generateEncryptionKey'),
+    saveEncryptionKey: (key: string, lockKey: boolean) =>
+      ipcRenderer.invoke('settings:saveEncryptionKey', key, lockKey),
+    setEncryptionEnabled: (
+      enabled: boolean,
+      verification?: { password?: string; totpCode?: string }
+    ) => ipcRenderer.invoke('settings:setEncryptionEnabled', enabled, verification),
+    enableAppLock: (password: string) => ipcRenderer.invoke('settings:enableAppLock', password),
+    disableAppLock: (verification: { password?: string; totpCode?: string }) =>
+      ipcRenderer.invoke('settings:disableAppLock', verification),
+    beginTotpSetup: () => ipcRenderer.invoke('settings:beginTotpSetup'),
+    confirmTotpSetup: (secret: string, code: string) =>
+      ipcRenderer.invoke('settings:confirmTotpSetup', secret, code),
+    disableTotp: (verification: { password?: string; totpCode?: string }) =>
+      ipcRenderer.invoke('settings:disableTotp', verification),
+  },
   backup: {
-    exportJson: () => ipcRenderer.invoke('backup:exportJson'),
-    importJson: (mode: 'merge' | 'replace') => ipcRenderer.invoke('backup:importJson', mode),
+    exportJson: (options?: { includeVaultSecrets?: boolean }) =>
+      ipcRenderer.invoke('backup:exportJson', options),
+    importJson: (mode: 'merge' | 'replace', decryptionKey?: string) =>
+      ipcRenderer.invoke('backup:importJson', mode, decryptionKey),
   },
 };
 

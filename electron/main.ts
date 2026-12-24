@@ -1,21 +1,30 @@
 import fs from 'fs';
 import path from 'path';
-import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron';
-import { closeDatabase, initDatabase } from '../core/db';
+import { app, BrowserWindow, Menu, nativeImage, nativeTheme, type MenuItemConstructorOptions } from 'electron';
+import { closeDatabase, getDatabase, initDatabase } from '../core/db';
+import { getTheme } from '../core/repositories/settingsRepo';
 import { registerIpcHandlers } from './ipc/registerHandlers';
 
 let mainWindow: BrowserWindow | null = null;
 
 function resolveAppIconPath(): string | undefined {
+  const unpackedBase = path.join(process.resourcesPath ?? '', 'app.asar.unpacked/packaging');
+  const localBase = path.join(__dirname, '../../packaging');
+
   const candidates =
     process.platform === 'win32'
       ? [
-          path.join(__dirname, '../../packaging/icon.ico'),
-          path.join(__dirname, '../../packaging/icon.png'),
+          path.join(unpackedBase, 'icon.ico'),
+          path.join(localBase, 'icon.ico'),
+          path.join(localBase, 'icon.png'),
         ]
       : [
-          path.join(__dirname, '../../packaging/icons/512x512.png'),
-          path.join(__dirname, '../../packaging/icon.png'),
+          path.join(unpackedBase, 'icons/512x512.png'),
+          path.join(unpackedBase, 'icons/256x256.png'),
+          path.join(unpackedBase, 'icon.png'),
+          path.join(localBase, 'icons/512x512.png'),
+          path.join(localBase, 'icons/256x256.png'),
+          path.join(localBase, 'icon.png'),
         ];
 
   return candidates.find((p) => fs.existsSync(p));
@@ -81,6 +90,7 @@ function buildApplicationMenu(): Menu {
 
 function createWindow(): void {
   const iconPath = resolveAppIconPath();
+  const iconImage = iconPath ? nativeImage.createFromPath(iconPath) : undefined;
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -88,7 +98,7 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 640,
     title: 'Aminosoft BenchPilot',
-    icon: iconPath,
+    icon: iconImage && !iconImage.isEmpty() ? iconImage : iconPath,
     backgroundColor: '#0f172a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -118,9 +128,16 @@ function createWindow(): void {
 }
 
 app.setName('Aminosoft BenchPilot');
+if (process.platform === 'linux') {
+  process.env.CHROME_DESKTOP = 'benchpilot.desktop';
+}
 
 app.whenReady().then(() => {
   initDatabase();
+  const savedTheme = getTheme(getDatabase());
+  if (savedTheme) {
+    nativeTheme.themeSource = savedTheme;
+  }
   registerIpcHandlers();
   Menu.setApplicationMenu(buildApplicationMenu());
   createWindow();
