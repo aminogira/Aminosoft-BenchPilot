@@ -315,4 +315,75 @@ describe('BenchPilot SQLite repositories', () => {
     expect(updated.prompts).toHaveLength(2);
     expect(updated.prompts[1].proceeded).toBe(false);
   });
+
+  it('supports personal account credentials and migrates legacy vault constraints', () => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    createVaultEntry(db, {
+      scope: 'personal',
+      category: 'email',
+      label: 'Personal Gmail',
+      service_name: 'Google',
+      username: 'me@gmail.com',
+      secret_value: 'gmail-pass',
+    });
+    createVaultEntry(db, {
+      scope: 'personal',
+      category: 'social',
+      label: 'X Account',
+      service_name: 'X',
+      username: '@myhandle',
+      secret_value: 'x-pass',
+    });
+    createVaultEntry(db, {
+      scope: 'personal',
+      category: 'ai',
+      label: 'ChatGPT Plus',
+      service_name: 'OpenAI',
+      username: 'me@gmail.com',
+      secret_value: 'ai-pass',
+      renewal_date: todayIso,
+    });
+
+    const personalEntries = listVaultEntries(db, { scope: 'personal' });
+    expect(personalEntries).toHaveLength(3);
+    expect(listVaultEntries(db, { scope: 'personal', category: 'social' })).toHaveLength(1);
+    expect(listVaultEntries(db, { scope: 'personal', category: 'ai' })).toHaveLength(1);
+
+    const renewals = listUpcomingRenewals(db, 30);
+    expect(renewals.some((r) => r.detail.startsWith('Personal Account'))).toBe(true);
+
+    const backup = buildBackupPayload(db, { includeVaultSecrets: true });
+    const legacyDb = new Database(':memory:');
+    legacyDb.exec(`
+      CREATE TABLE projects (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE vault_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NULL,
+        scope TEXT NOT NULL DEFAULT 'global' CHECK (scope IN ('global', 'project')),
+        category TEXT NOT NULL DEFAULT 'other' CHECK (category IN ('hosting', 'email', 'api_key', 'test_user', 'database', 'domain', 'other')),
+        environment TEXT NOT NULL DEFAULT '',
+        label TEXT NOT NULL,
+        service_name TEXT NOT NULL DEFAULT '',
+        username TEXT NOT NULL DEFAULT '',
+        secret_value TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        renewal_date TEXT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+    initializeSchema(legacyDb);
+    const imported = importBackupPayload(legacyDb, backup, 'replace');
+    expect(imported.vaultImported).toBe(3);
+    expect(listVaultEntries(legacyDb, { scope: 'personal' })).toHaveLength(3);
+    legacyDb.close();
+  });
 });

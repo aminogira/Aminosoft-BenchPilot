@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   CalendarClock,
-  Check,
-  Copy,
   Globe,
   FolderKanban,
   Pencil,
@@ -10,6 +8,7 @@ import {
   Search,
   Shield,
   Trash2,
+  User,
   Wand2,
 } from 'lucide-react';
 import type {
@@ -20,6 +19,7 @@ import type {
   VaultScope,
 } from '@core/types/models';
 import { SecretField } from '@app/components/SecretField';
+import { UsernameField } from '@app/components/UsernameField';
 import { VaultModal } from '@app/components/VaultModal';
 import { PasswordGeneratorModal } from '@app/components/PasswordGeneratorModal';
 
@@ -31,6 +31,8 @@ interface VaultPageProps {
 const CATEGORY_LABELS: Record<VaultCategory, string> = {
   hosting: 'Hosting',
   email: 'Email',
+  social: 'Social Media',
+  ai: 'AI Account',
   api_key: 'API Key',
   test_user: 'Test User',
   database: 'Database',
@@ -64,7 +66,6 @@ export const VaultPage: React.FC<VaultPageProps> = ({ onNotify, refreshSignal })
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<VaultEntry | null>(null);
   const [generatorOpen, setGeneratorOpen] = useState(false);
-  const [copiedUserKey, setCopiedUserKey] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -110,14 +111,6 @@ export const VaultPage: React.FC<VaultPageProps> = ({ onNotify, refreshSignal })
     await loadData();
   };
 
-  const handleCopyUsername = async (key: string, value: string) => {
-    if (!value) return;
-    await window.benchpilot.system.copyText(value);
-    setCopiedUserKey(key);
-    onNotify('Copied username');
-    setTimeout(() => setCopiedUserKey((prev) => (prev === key ? null : prev)), 1500);
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -126,7 +119,8 @@ export const VaultPage: React.FC<VaultPageProps> = ({ onNotify, refreshSignal })
             Password Vault
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Global shared infrastructure and project-scoped credentials with masked secrets
+            Global shared infrastructure, personal accounts, and project-scoped credentials with
+            masked secrets
           </p>
         </div>
 
@@ -158,6 +152,7 @@ export const VaultPage: React.FC<VaultPageProps> = ({ onNotify, refreshSignal })
             [
               { id: 'all', label: 'All' },
               { id: 'global', label: 'Global Credentials' },
+              { id: 'personal', label: 'Personal Accounts' },
               { id: 'project', label: 'Project Credentials' },
             ] as const
           ).map((tab) => (
@@ -224,8 +219,8 @@ export const VaultPage: React.FC<VaultPageProps> = ({ onNotify, refreshSignal })
         <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center space-y-2">
           <Shield className="w-8 h-8 text-slate-400 mx-auto" />
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            No credentials found. Add Global credentials (shared hosting, email, API keys) or
-            Project-scoped credentials (including Dev/Sandbox/Live test users).
+            No credentials found. Add Global credentials (shared hosting, email, API keys),
+            Personal accounts (emails, Facebook, AI, X), or Project-scoped credentials.
           </p>
         </div>
       ) : (
@@ -244,15 +239,23 @@ export const VaultPage: React.FC<VaultPageProps> = ({ onNotify, refreshSignal })
                     className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border ${
                       entry.scope === 'global'
                         ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30'
-                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                        : entry.scope === 'personal'
+                          ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
                     }`}
                   >
                     {entry.scope === 'global' ? (
                       <Globe className="w-3 h-3" />
+                    ) : entry.scope === 'personal' ? (
+                      <User className="w-3 h-3" />
                     ) : (
                       <FolderKanban className="w-3 h-3" />
                     )}
-                    {entry.scope === 'global' ? 'Global' : entry.project_name ?? 'Project'}
+                    {entry.scope === 'global'
+                      ? 'Global'
+                      : entry.scope === 'personal'
+                        ? 'Personal'
+                        : entry.project_name ?? 'Project'}
                   </span>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                     {CATEGORY_LABELS[entry.category]}
@@ -277,24 +280,11 @@ export const VaultPage: React.FC<VaultPageProps> = ({ onNotify, refreshSignal })
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                   {entry.service_name && <span>Service: {entry.service_name}</span>}
                   {entry.username && (
-                    <span className="inline-flex items-center gap-1">
-                      <span>User:</span>
-                      <code className="font-mono text-slate-700 dark:text-slate-200">
-                        {entry.username}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyUsername(`u-${entry.id}`, entry.username)}
-                        className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                        title="Copy username"
-                      >
-                        {copiedUserKey === `u-${entry.id}` ? (
-                          <Check className="w-3 h-3 text-emerald-500" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                      </button>
-                    </span>
+                    <UsernameField
+                      value={entry.username}
+                      label={entry.label}
+                      onCopy={() => onNotify(`Copied username for "${entry.label}"`)}
+                    />
                   )}
                   {entry.url && (
                     <span className="truncate max-w-[220px] font-mono text-[11px]">
@@ -341,7 +331,9 @@ export const VaultPage: React.FC<VaultPageProps> = ({ onNotify, refreshSignal })
         isOpen={modalOpen}
         initialEntry={editingEntry}
         projects={projects}
-        defaultScope={scope === 'project' ? 'project' : 'global'}
+        defaultScope={
+          scope === 'project' ? 'project' : scope === 'personal' ? 'personal' : 'global'
+        }
         defaultProjectId={selectedProjectId === 'all' ? null : selectedProjectId}
         onClose={() => setModalOpen(false)}
         onSave={handleSave}

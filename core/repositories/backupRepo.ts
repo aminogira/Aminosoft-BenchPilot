@@ -126,13 +126,18 @@ function validatePriority(priority: unknown): TodoPriority {
 }
 
 function validateScope(scope: unknown): VaultScope {
-  return scope === 'project' ? 'project' : 'global';
+  if (scope === 'project' || scope === 'personal') {
+    return scope;
+  }
+  return 'global';
 }
 
 function validateCategory(category: unknown): VaultCategory {
   if (
     category === 'hosting' ||
     category === 'email' ||
+    category === 'social' ||
+    category === 'ai' ||
     category === 'api_key' ||
     category === 'test_user' ||
     category === 'database' ||

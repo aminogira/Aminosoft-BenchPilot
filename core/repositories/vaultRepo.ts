@@ -73,7 +73,12 @@ export function createVaultEntry(
   if (!label) {
     throw new Error('Credential label is required.');
   }
-  const scope: VaultScope = input.scope === 'project' ? 'project' : 'global';
+  const scope: VaultScope =
+    input.scope === 'project'
+      ? 'project'
+      : input.scope === 'personal'
+        ? 'personal'
+        : 'global';
   const projectId = scope === 'project' ? input.project_id ?? null : null;
   if (scope === 'project' && projectId === null) {
     throw new Error('Project is required for project-scoped credentials.');
@@ -253,7 +258,9 @@ export function listUpcomingRenewals(
         detail:
           row.scope === 'project' && row.project_name
             ? `${row.project_name}${row.service_name ? ` · ${row.service_name}` : ''}`
-            : `Global Vault${row.service_name ? ` · ${row.service_name}` : ''}`,
+            : row.scope === 'personal'
+              ? `Personal Account${row.service_name ? ` · ${row.service_name}` : ''}`
+              : `Global Vault${row.service_name ? ` · ${row.service_name}` : ''}`,
         renewal_date: row.renewal_date,
         days_until: days,
       });
