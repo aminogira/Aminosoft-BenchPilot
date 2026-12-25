@@ -33,6 +33,7 @@ import { ProjectModal } from '@app/components/ProjectModal';
 import { ToolMatrixModal } from '@app/components/ToolMatrixModal';
 import { VaultModal } from '@app/components/VaultModal';
 import { SecretField } from '@app/components/SecretField';
+import { UsernameField } from '@app/components/UsernameField';
 import { SequentialPromptsSection } from '@app/components/SequentialPromptsSection';
 
 interface ProjectsPageProps {
@@ -693,9 +694,16 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap gap-3">
+                    <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-3">
                       {entry.service_name && <span>{entry.service_name}</span>}
-                      {entry.username && <span className="font-mono">{entry.username}</span>}
+                      {entry.username && (
+                        <UsernameField
+                          value={entry.username}
+                          label={entry.label}
+                          compact
+                          onCopy={() => onNotify(`Copied username for "${entry.label}"`)}
+                        />
+                      )}
                     </div>
                   </div>
 

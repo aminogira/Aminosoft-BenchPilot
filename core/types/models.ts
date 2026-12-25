@@ -1,9 +1,11 @@
 export type ProjectStatus = 'active' | 'paused' | 'archived';
 export type TodoPriority = 'low' | 'medium' | 'high';
-export type VaultScope = 'global' | 'project';
+export type VaultScope = 'global' | 'project' | 'personal';
 export type VaultCategory =
   | 'hosting'
   | 'email'
+  | 'social'
+  | 'ai'
   | 'api_key'
   | 'test_user'
   | 'database'

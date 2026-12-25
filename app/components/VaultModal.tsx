@@ -21,7 +21,9 @@ interface VaultModalProps {
 
 const CATEGORIES: Array<{ value: VaultCategory; label: string }> = [
   { value: 'hosting', label: 'Hosting Server' },
-  { value: 'email', label: 'Email Service' },
+  { value: 'email', label: 'Email Service / Account' },
+  { value: 'social', label: 'Social Media (Facebook, X, etc.)' },
+  { value: 'ai', label: 'AI Account (ChatGPT, Claude, Gemini)' },
   { value: 'api_key', label: 'API Key / Token' },
   { value: 'test_user', label: 'Test User Credential' },
   { value: 'database', label: 'Database' },
@@ -63,7 +65,9 @@ export const VaultModal: React.FC<VaultModalProps> = ({
           defaultProjectId ??
           (projects.length > 0 ? projects[0].id : null)
       );
-      setCategory(initialEntry?.category ?? 'hosting');
+      setCategory(
+        initialEntry?.category ?? (defaultScope === 'personal' ? 'email' : 'hosting')
+      );
       setEnvironment(initialEntry?.environment ?? '');
       setLabel(initialEntry?.label ?? '');
       setServiceName(initialEntry?.service_name ?? '');
@@ -127,10 +131,17 @@ export const VaultModal: React.FC<VaultModalProps> = ({
                 </label>
                 <select
                   value={scope}
-                  onChange={(e) => setScope(e.target.value as VaultScope)}
+                  onChange={(e) => {
+                    const nextScope = e.target.value as VaultScope;
+                    setScope(nextScope);
+                    if (!initialEntry && nextScope === 'personal' && category === 'hosting') {
+                      setCategory('email');
+                    }
+                  }}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="global">Global (Shared)</option>
+                  <option value="personal">Personal Account</option>
                   <option value="project">Project-Scoped</option>
                 </select>
               </div>
@@ -226,7 +237,11 @@ export const VaultModal: React.FC<VaultModalProps> = ({
                   required
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
-                  placeholder="e.g. Primary VPS Root / Sandbox Admin"
+                  placeholder={
+                    scope === 'personal'
+                      ? 'e.g. Personal Gmail, Facebook, ChatGPT, X'
+                      : 'e.g. Primary VPS Root / Sandbox Admin'
+                  }
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
@@ -239,7 +254,11 @@ export const VaultModal: React.FC<VaultModalProps> = ({
                   type="text"
                   value={serviceName}
                   onChange={(e) => setServiceName(e.target.value)}
-                  placeholder="e.g. Hetzner, Resend, OpenAI"
+                  placeholder={
+                    scope === 'personal'
+                      ? 'e.g. Google, Meta, OpenAI, X'
+                      : 'e.g. Hetzner, Resend, OpenAI'
+                  }
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
